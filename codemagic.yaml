@@ -12,7 +12,7 @@ workflows:
         script: |
           cp .env.example .env
           mkdir -p ios/Config
-          cp .env ios/Config/Env.xcconfig || touch ios/Config/Env.xcconfig
+          : > ios/Config/Env.xcconfig
           if [ ! -f ios/GoogleService-Info.plist ]; then
             cat <<'EOF' > ios/GoogleService-Info.plist
           <?xml version="1.0" encoding="UTF-8"?>
@@ -58,32 +58,26 @@ workflows:
           NODE_PATH_BIN="$(command -v node)"
           echo "export NODE_BINARY=${NODE_PATH_BIN}" > ios/.xcode.env
           echo "export NODE_BINARY=${NODE_PATH_BIN}" > ios/.xcode.env.local
-          echo "export PATH=\"$(dirname "${NODE_PATH_BIN}"):/opt/homebrew/bin:/usr/local/bin:\$PATH\"" >> ios/.xcode.env
-          echo "export PATH=\"$(dirname "${NODE_PATH_BIN}"):/opt/homebrew/bin:/usr/local/bin:\$PATH\"" >> ios/.xcode.env.local
-
-      - name: Verify JS bundle generation
-        script: |
-          mkdir -p /tmp/rn-bundle-check
-          npx react-native bundle \
-            --entry-file index.js \
-            --platform ios \
-            --dev false \
-            --bundle-output /tmp/rn-bundle-check/main.jsbundle \
-            --assets-dest /tmp/rn-bundle-check
-          rm -rf /tmp/rn-bundle-check
 
       - name: Install iOS CocoaPods
         script: |
           cd ios && pod install
 
+      - name: Pre-bundle React Native JS and assets
+        script: |
+          mkdir -p ios/rn-bundle
+          npx react-native bundle \
+            --entry-file index.js \
+            --platform ios \
+            --dev false \
+            --bundle-output ios/rn-bundle/main.jsbundle \
+            --assets-dest ios/rn-bundle
+
       - name: Build unsigned iOS app
         script: |
           set +e
           rm -rf "$CM_BUILD_DIR/build"
-          NODE_DIR="$(dirname "$(command -v node)")"
-          PATH="${NODE_DIR}:/opt/homebrew/bin:/usr/local/bin:${PATH}" \
-          RCT_NO_LAUNCH_PACKAGER=1 \
-          ENVFILE=.env \
+          SKIP_BUNDLING=1 \
           xcodebuild build \
             -workspace ios/PocketPal.xcworkspace \
             -scheme PocketPal \
@@ -96,16 +90,18 @@ workflows:
             CODE_SIGN_IDENTITY="" > "$CM_BUILD_DIR/xcodebuild.log" 2>&1
           EXIT_CODE=$?
           if [ $EXIT_CODE -ne 0 ]; then
-            echo "=== BUNDLE SCRIPT OUTPUT ==="
-            awk '/PhaseScriptExecution Bundle\\ React\\ Native/,/Command PhaseScriptExecution failed/' "$CM_BUILD_DIR/xcodebuild.log" | tail -n 80 || true
+            echo "=== LAST 60 LINES OF XCODEBUILD LOG ==="
+            tail -n 60 "$CM_BUILD_DIR/xcodebuild.log" || true
             exit $EXIT_CODE
           fi
           echo "Xcode build succeeded."
 
       - name: Pack into an IPA file
         script: |
+          APP_PATH=$(find "$CM_BUILD_DIR/build/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -n 1)
+          cp -R ios/rn-bundle/* "$APP_PATH/"
           mkdir -p Payload
-          cp -r "$CM_BUILD_DIR/build/Build/Products/Release-iphoneos/"*.app Payload/
+          cp -r "$APP_PATH" Payload/
           zip -r -0 PocketPal.ipa Payload
     artifacts:
       - PocketPal.ipa
