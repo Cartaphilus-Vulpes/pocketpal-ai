@@ -66,10 +66,12 @@ workflows:
       - name: Pre-bundle React Native JS and assets
         script: |
           mkdir -p ios/rn-bundle
+          NODE_OPTIONS="--max-old-space-size=6144" \
           npx react-native bundle \
             --entry-file index.js \
             --platform ios \
             --dev false \
+            --max-workers 2 \
             --bundle-output ios/rn-bundle/main.jsbundle \
             --assets-dest ios/rn-bundle
 
