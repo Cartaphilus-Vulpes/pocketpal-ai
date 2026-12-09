@@ -4,7 +4,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 45
     environment:
-      xcode: 26.5
+      xcode: latest
       node: 22.21.0
       cocoapods: default
     scripts:
@@ -68,10 +68,15 @@ workflows:
         script: |
           set +e
           set -o pipefail
+          rm -rf "$CM_BUILD_DIR/build"
           NODE_DIR="$(dirname "$(command -v node)")"
           PATH="${NODE_DIR}:/opt/homebrew/bin:/usr/local/bin:${PATH}" \
           RCT_NO_LAUNCH_PACKAGER=1 \
           xcodebuild build \
+            CC=clang \
+            CPLUSPLUS=clang++ \
+            LD=clang \
+            LDPLUSPLUS=clang++ \
             -workspace ios/PocketPal.xcworkspace \
             -scheme PocketPal \
             -configuration Release \
