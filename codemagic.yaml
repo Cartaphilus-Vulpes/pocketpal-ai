@@ -55,6 +55,9 @@ workflows:
       - name: Install JavaScript dependencies
         script: |
           yarn install --frozen-lockfile
+          NODE_PATH_BIN="$(command -v node)"
+          echo "export NODE_BINARY=${NODE_PATH_BIN}" > ios/.xcode.env
+          cat ios/.xcode.env
 
       - name: Install iOS CocoaPods
         script: |
@@ -62,6 +65,7 @@ workflows:
 
       - name: Build unsigned iOS app
         script: |
+          set -o pipefail
           xcodebuild build \
             -workspace ios/PocketPal.xcworkspace \
             -scheme PocketPal \
@@ -70,7 +74,13 @@ workflows:
             -derivedDataPath "$CM_BUILD_DIR/build" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" | tee "$CM_BUILD_DIR/xcodebuild.log"
+          EXIT_CODE=$?
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "=== LAST 80 LINES OF XCODEBUILD LOG ==="
+            tail -n 80 "$CM_BUILD_DIR/xcodebuild.log" || true
+            exit $EXIT_CODE
+          fi
 
       - name: Pack into an IPA file
         script: |
