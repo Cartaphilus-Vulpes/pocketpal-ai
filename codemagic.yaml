@@ -8,6 +8,12 @@ workflows:
       node: 22.21.0
       cocoapods: default
     scripts:
+      - name: Prepare environment and Xcode config files
+        script: |
+          cp .env.example .env
+          mkdir -p ios/Config
+          touch ios/Config/Env.xcconfig
+
       - name: Download Metal Toolchain for llama.rn
         script: |
           xcodebuild -downloadComponent MetalToolchain || true
