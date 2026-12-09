@@ -57,6 +57,7 @@ workflows:
           yarn install --frozen-lockfile
           NODE_PATH_BIN="$(command -v node)"
           echo "export NODE_BINARY=${NODE_PATH_BIN}" > ios/.xcode.env
+          echo "export PATH=\"$(dirname "${NODE_PATH_BIN}"):/opt/homebrew/bin:/usr/local/bin:\$PATH\"" >> ios/.xcode.env
           cat ios/.xcode.env
 
       - name: Install iOS CocoaPods
@@ -65,20 +66,27 @@ workflows:
 
       - name: Build unsigned iOS app
         script: |
+          set +e
           set -o pipefail
+          NODE_DIR="$(dirname "$(command -v node)")"
+          PATH="${NODE_DIR}:/opt/homebrew/bin:/usr/local/bin:${PATH}" \
+          RCT_NO_LAUNCH_PACKAGER=1 \
           xcodebuild build \
             -workspace ios/PocketPal.xcworkspace \
             -scheme PocketPal \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$CM_BUILD_DIR/build" \
+            -quiet \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" | tee "$CM_BUILD_DIR/xcodebuild.log"
           EXIT_CODE=$?
           if [ $EXIT_CODE -ne 0 ]; then
-            echo "=== LAST 80 LINES OF XCODEBUILD LOG ==="
-            tail -n 80 "$CM_BUILD_DIR/xcodebuild.log" || true
+            echo "=== MATCHED ERRORS ==="
+            grep -nE "error:|Command .* failed|BUILD FAILED|PhaseScriptExecution" "$CM_BUILD_DIR/xcodebuild.log" | tail -n 50 || true
+            echo "=== LAST 100 LINES ==="
+            tail -n 100 "$CM_BUILD_DIR/xcodebuild.log" || true
             exit $EXIT_CODE
           fi
 
