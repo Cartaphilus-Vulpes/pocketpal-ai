@@ -67,33 +67,27 @@ workflows:
       - name: Build unsigned iOS app
         script: |
           set +e
-          set -o pipefail
           rm -rf "$CM_BUILD_DIR/build"
           NODE_DIR="$(dirname "$(command -v node)")"
           PATH="${NODE_DIR}:/opt/homebrew/bin:/usr/local/bin:${PATH}" \
           RCT_NO_LAUNCH_PACKAGER=1 \
           xcodebuild build \
-            CC=clang \
-            CPLUSPLUS=clang++ \
-            LD=clang \
-            LDPLUSPLUS=clang++ \
             -workspace ios/PocketPal.xcworkspace \
             -scheme PocketPal \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$CM_BUILD_DIR/build" \
-            -quiet \
+            CLANG_ENABLE_EXPLICIT_MODULES=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" | tee "$CM_BUILD_DIR/xcodebuild.log"
+            CODE_SIGN_IDENTITY="" > "$CM_BUILD_DIR/xcodebuild.log" 2>&1
           EXIT_CODE=$?
           if [ $EXIT_CODE -ne 0 ]; then
             echo "=== MATCHED ERRORS ==="
-            grep -nE "error:|Command .* failed|BUILD FAILED|PhaseScriptExecution" "$CM_BUILD_DIR/xcodebuild.log" | tail -n 50 || true
-            echo "=== LAST 100 LINES ==="
-            tail -n 100 "$CM_BUILD_DIR/xcodebuild.log" || true
+            grep -nE "error:|Command .* failed|BUILD FAILED|PhaseScriptExecution" "$CM_BUILD_DIR/xcodebuild.log" | tail -n 60 || true
             exit $EXIT_CODE
           fi
+          echo "Xcode build succeeded."
 
       - name: Pack into an IPA file
         script: |
