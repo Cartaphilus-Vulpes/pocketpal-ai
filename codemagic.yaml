@@ -1,0 +1,41 @@
+workflows:
+  build-pocketpal-ipa:
+    name: Build PocketPal AI IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+      node: 22.21.0
+      cocoapods: default
+    scripts:
+      - name: Download Metal Toolchain for llama.rn
+        script: |
+          xcodebuild -downloadComponent MetalToolchain
+
+      - name: Install JavaScript dependencies
+        script: |
+          yarn install --frozen-lockfile
+
+      - name: Install iOS CocoaPods
+        script: |
+          cd ios && pod install
+
+      - name: Build unsigned iOS app
+        script: |
+          xcodebuild build \
+            -workspace ios/PocketPal.xcworkspace \
+            -scheme PocketPal \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$CM_BUILD_DIR/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Pack into an IPA file
+        script: |
+          mkdir -p Payload
+          cp -r "$CM_BUILD_DIR/build/Build/Products/Release-iphoneos/"*.app Payload/
+          zip -r -0 PocketPal.ipa Payload
+    artifacts:
+      - PocketPal.ipa
