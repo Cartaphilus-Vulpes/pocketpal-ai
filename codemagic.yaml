@@ -12,7 +12,7 @@ workflows:
         script: |
           cp .env.example .env
           mkdir -p ios/Config
-          touch ios/Config/Env.xcconfig
+          cp .env ios/Config/Env.xcconfig || touch ios/Config/Env.xcconfig
           if [ ! -f ios/GoogleService-Info.plist ]; then
             cat <<'EOF' > ios/GoogleService-Info.plist
           <?xml version="1.0" encoding="UTF-8"?>
@@ -57,8 +57,20 @@ workflows:
           yarn install --frozen-lockfile
           NODE_PATH_BIN="$(command -v node)"
           echo "export NODE_BINARY=${NODE_PATH_BIN}" > ios/.xcode.env
+          echo "export NODE_BINARY=${NODE_PATH_BIN}" > ios/.xcode.env.local
           echo "export PATH=\"$(dirname "${NODE_PATH_BIN}"):/opt/homebrew/bin:/usr/local/bin:\$PATH\"" >> ios/.xcode.env
-          cat ios/.xcode.env
+          echo "export PATH=\"$(dirname "${NODE_PATH_BIN}"):/opt/homebrew/bin:/usr/local/bin:\$PATH\"" >> ios/.xcode.env.local
+
+      - name: Verify JS bundle generation
+        script: |
+          mkdir -p /tmp/rn-bundle-check
+          npx react-native bundle \
+            --entry-file index.js \
+            --platform ios \
+            --dev false \
+            --bundle-output /tmp/rn-bundle-check/main.jsbundle \
+            --assets-dest /tmp/rn-bundle-check
+          rm -rf /tmp/rn-bundle-check
 
       - name: Install iOS CocoaPods
         script: |
@@ -71,6 +83,7 @@ workflows:
           NODE_DIR="$(dirname "$(command -v node)")"
           PATH="${NODE_DIR}:/opt/homebrew/bin:/usr/local/bin:${PATH}" \
           RCT_NO_LAUNCH_PACKAGER=1 \
+          ENVFILE=.env \
           xcodebuild build \
             -workspace ios/PocketPal.xcworkspace \
             -scheme PocketPal \
@@ -83,8 +96,8 @@ workflows:
             CODE_SIGN_IDENTITY="" > "$CM_BUILD_DIR/xcodebuild.log" 2>&1
           EXIT_CODE=$?
           if [ $EXIT_CODE -ne 0 ]; then
-            echo "=== MATCHED ERRORS ==="
-            grep -nE "error:|Command .* failed|BUILD FAILED|PhaseScriptExecution" "$CM_BUILD_DIR/xcodebuild.log" | tail -n 60 || true
+            echo "=== BUNDLE SCRIPT OUTPUT ==="
+            awk '/PhaseScriptExecution Bundle\\ React\\ Native/,/Command PhaseScriptExecution failed/' "$CM_BUILD_DIR/xcodebuild.log" | tail -n 80 || true
             exit $EXIT_CODE
           fi
           echo "Xcode build succeeded."
